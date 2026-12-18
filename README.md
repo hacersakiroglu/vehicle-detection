@@ -1,47 +1,96 @@
-# Vehicle Detection
+# YOLOv8-Based Vehicle Detection
 
-Object detection models that find vehicles in photos, trained and evaluated on Roboflow. This is a learning project in computer vision: building a dataset, training, and reading the evaluation results honestly.
+A multi-class vehicle detection project built with a custom-trained YOLOv8 model. The dataset was collected and manually annotated with Roboflow, models were trained on a GPU (Google Colab, Tesla T4) with Ultralytics, and the results were evaluated on a held-out test set and on recorded video footage.
 
-## Experiments
+## Overview
 
-| Dataset | Images | Classes | Model | mAP@50 (test set) |
-|---|---|---|---|---|
-| car.detection | 316 | Car, Bus, Ambulance, Truck | Roboflow 3.0 Object Detection (Fast) | 81.9% |
-| vehicle-multiclass | 627 | Ambulance, Bus, Car, Motorcycle, Truck | Roboflow 3.0 Object Detection (Fast) | 59.5% |
-| vehicle-multiclass | 627 | Ambulance, Bus, Car, Motorcycle, Truck | Roboflow 3.0 Object Detection (Accurate) | 59.2% |
+- **Task:** Object detection (+ ByteTrack object tracking on video)
+- **Classes (5):** Ambulance, Bus, Car, Motorcycle, Truck
+- **Models compared:** YOLOv8n and YOLOv8s (50 epochs, 640 px)
+- **Dataset:** 627 manually annotated images, split into 439 train / 125 validation / 63 test
+- **Training hardware:** Tesla T4 GPU (~5-6 minutes per model)
 
-The two datasets are different (316 and 627 images, different class sets), so the scores are not directly comparable. In both, some classes have very few examples.
+## Results (test set: 63 images, 129 instances)
 
-## Data
+| Model   | Params | mAP@0.5 | mAP@0.5:0.95 | Precision | Recall | Video speed* |
+|---------|--------|---------|--------------|-----------|--------|--------------|
+| YOLOv8n | 3.0 M  | 78.5%   | 56.6%        | 80.6%     | 72.3%  | ~34 FPS      |
+| YOLOv8s | 11.1 M | 80.5%   | 58.2%        | 89.1%     | 71.9%  | ~34 FPS      |
 
-Images were collected from publicly available web sources. I annotated all bounding boxes myself in Roboflow. The dataset is not redistributed in this repository.
+\*Measured on a T4 GPU over a 550-frame video (preprocess + inference + postprocess).
 
-## Results
+### Per-class results, YOLOv8s (test set)
 
-Metrics for `vehicle-multiclass 2` (5 classes, Accurate model) on the test set:
+| Class      | Precision | Recall | mAP@0.5 |
+|------------|-----------|--------|---------|
+| Ambulance  | 0.920     | 1.000  | 1.000   |
+| Bus        | 0.909     | 0.737  | 0.798   |
+| Car        | 0.893     | 0.557  | 0.689   |
+| Motorcycle | 0.874     | 0.500  | 0.624   |
+| Truck      | 0.857     | 0.800  | 0.914   |
 
-![Metrics](images/metrics.png)
+### Observations
 
-Precision is high (89.6%) but recall is lower (52.4%): when the model detects a vehicle it is usually right, but it misses about half of the vehicles. The class imbalance below is a likely reason.
+- Ambulance is detected almost perfectly, but it has only 9 test instances, so that number is optimistic.
+- **Car** and **Motorcycle** have the lowest recall. Cars are the most frequent class and appear in many sizes, angles and occlusions; motorcycles are small and have few examples.
+- The test set is small (63 images), so the metrics have high variance. More data, especially for Car/Motorcycle/Truck, is the clearest next step.
+- Validation scores were lower than test scores (YOLOv8s: 62.5% mAP@0.5 on validation), which shows how much the numbers depend on which images land in each split.
 
-![Performance by class](images/performance-by-class.png)
+## Project Structure
 
-Example detection on a photo I took:
+```
+.
+├── README.md
+├── requirements.txt
+├── .gitignore
+├── train.py          # Training script (Ultralytics)
+├── predict.py        # Inference on image / video / webcam
+├── track.py          # Detection + ByteTrack tracking on video
+├── notebooks/        # Colab notebooks (training and evaluation)
+├── weights/
+│   └── best.pt       # Trained weights
+└── results/          # Curves, confusion matrix, sample outputs
+```
 
-![Example detection](images/example-detections.png)
+## Setup
 
-## Limitations
+```bash
+python -m venv venv
+source venv/bin/activate        # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+```
 
-- **Class imbalance.** Car has far more test examples than Ambulance, Bus, Motorcycle or Truck, so scores for the rare classes are less reliable and the overall mAP is pulled down by them.
-- **Small dataset.** A few hundred images per dataset, collected from the web, so the models may not transfer to other cameras or conditions.
-- **Occlusion.** Partly hidden vehicles can be missed, for example the truck behind the car in the example above.
+## Usage
 
-## Next steps
+```bash
+# Detection on a video, image, folder, or webcam (0)
+python predict.py --weights weights/best.pt --source path/to/video.mp4
 
-- Add more images for the rare classes.
-- Compare against a YOLO model trained on the same data.
-- Run the model on video.
+# Detection + tracking
+python track.py --weights weights/best.pt --source path/to/video.mp4
+```
 
-## Tools
+Outputs are saved under `runs/`.
 
-Roboflow (annotation, training, evaluation).
+### Training
+
+The dataset is hosted on Roboflow. Export it in **YOLOv8 format** (your own API key, never commit it) and put `data.yaml` in the project root:
+
+```bash
+python train.py --data data.yaml --model yolov8s.pt --epochs 50 --imgsz 640
+```
+
+## What I Learned
+
+- Collecting frames and annotating a multi-class dataset with Roboflow
+- Training and comparing YOLOv8 model sizes on GPU
+- Reading precision / recall / mAP, per-class metrics, and spotting overfitting vs. underfitting
+- Running Python-based inference and tracking with Ultralytics on real video
+
+## Tech Stack
+
+Python, YOLOv8 (Ultralytics), OpenCV, NumPy, Roboflow, Google Colab, Git
+
+## Author
+
+**Hacer Şakiroğlu** - [GitHub](https://github.com/hacersakiroglu)
